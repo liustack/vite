@@ -750,7 +750,7 @@ const windowsNetworkMap = new Map()
 // letter case so that paths derived from them stay identical.
 // https://github.com/vitejs/vite/issues/24145
 function windowsNativeRealpathSync(input: string): string {
-  const realPath = fs.realpathSync.native(input)
+  const realPath = nativeRealpathKeepingHardLinkName(input)
   const inputDrive = input[0]
   const realDrive = realPath[0]
   if (
@@ -762,6 +762,22 @@ function windowsNativeRealpathSync(input: string): string {
     return inputDrive + realPath.slice(1)
   }
   return realPath
+}
+
+// A file with several hard links has no single final path, and
+// `fs.realpathSync.native` may answer with the name of another link of it,
+// e.g. the name in the pnpm store for a file pnpm hard linked into
+// node_modules. Every name of a hard link is equally real, so resolve the
+// directory and keep the file's own name.
+function nativeRealpathKeepingHardLinkName(input: string): string {
+  const stat = fs.lstatSync(input, { throwIfNoEntry: false })
+  if (stat?.isFile() && stat.nlink > 1) {
+    return path.join(
+      fs.realpathSync.native(path.dirname(input)),
+      path.basename(input),
+    )
+  }
+  return fs.realpathSync.native(input)
 }
 
 function windowsMappedRealpathSync(path: string): string {

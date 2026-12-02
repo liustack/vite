@@ -165,6 +165,29 @@ test.runIf(isWindows)(
   },
 )
 
+test.runIf(isWindows)(
+  'safeRealpathSync keeps the name of a hard linked file',
+  () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'vite-hard-link-'))
+    onTestFinished(() => fs.rmSync(dir, { recursive: true, force: true }))
+    const real = fs.realpathSync.native(dir)
+    // like a file of the pnpm store and its link in node_modules
+    const store = path.join(real, 'store', 'f0')
+    const linked = path.join(real, 'node_modules', 'pkg', 'package.json')
+    fs.mkdirSync(path.dirname(store), { recursive: true })
+    fs.mkdirSync(path.dirname(linked), { recursive: true })
+    fs.writeFileSync(store, '{}')
+    fs.linkSync(store, linked)
+    // a link to the package directory, as pnpm makes one in node_modules
+    const junction = path.join(real, 'pkg')
+    fs.symlinkSync(path.dirname(linked), junction, 'junction')
+
+    expect(safeRealpathSync(linked)).toBe(linked)
+    expect(safeRealpathSync(store)).toBe(store)
+    expect(safeRealpathSync(path.join(junction, 'package.json'))).toBe(linked)
+  },
+)
+
 describe('injectQuery', () => {
   if (isWindows) {
     // this test will work incorrectly on unix systems
